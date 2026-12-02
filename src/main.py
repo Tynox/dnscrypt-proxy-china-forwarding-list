@@ -3,6 +3,8 @@
 from enum import Enum
 import os
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 # dns for china list
 DNS_RESOLVER_IPV4 = ["119.29.29.29", "223.5.5.5"]
@@ -36,22 +38,38 @@ OUTPUT_FILES: {OutputType: str} = {
 }
 
 
-def fetch_china_list() -> str:
-    url = 'https://github.com/felixonmars/dnsmasq-china-list/blob/master/accelerated-domains.china.conf?raw=true'
-    r = requests.get(url)
+def _create_session() -> requests.Session:
+    session = requests.Session()
+    retries = Retry(
+        total=5,
+        backoff_factor=2,
+        status_forcelist=[429, 500, 502, 503, 504],
+        raise_on_status=False,
+    )
+    adapter = HTTPAdapter(max_retries=retries)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    return session
+
+
+SESSION = _create_session()
+
+
+def fetch_list(url: str, name: str) -> str:
+    r = SESSION.get(url, timeout=30)
     if r.status_code == 200:
         return r.text
-    else:
-        raise FileNotFoundError('Unable to open china list.')
+    raise RuntimeError(f"Unable to fetch {name} from {url}: HTTP {r.status_code} {r.reason}")
+
+
+def fetch_china_list() -> str:
+    url = 'https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/accelerated-domains.china.conf'
+    return fetch_list(url, 'china list')
 
 
 def fetch_apple_list() -> str:
     url = 'https://raw.githubusercontent.com/felixonmars/dnsmasq-china-list/master/apple.china.conf'
-    r = requests.get(url)
-    if r.status_code == 200:
-        return r.text
-    else:
-        raise FileNotFoundError('Unable to open apple china list')
+    return fetch_list(url, 'apple china list')
 
 
 def parse_data(data) -> [str]:
