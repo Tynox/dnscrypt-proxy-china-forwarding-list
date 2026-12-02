@@ -23,7 +23,8 @@ dnscrypt-proxy / adguard home 域名转发名单，转发大陆境内服务的�
 
 ## 编译
 
-```
-pip3 install -r requirements.txt
-python3 src/main.py
+需要安装 [uv](https://docs.astral.sh/uv/)（会依据 `.python-version` 自动管理 Python 3.13 环境）：
+
+```bash
+uv run --locked src/main.py
 ```

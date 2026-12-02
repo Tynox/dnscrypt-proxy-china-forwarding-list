@@ -22,7 +22,8 @@ China domains are from **[dnsmasq-china-list](https://github.com/felixonmars/dns
 
 ## Build
 
-```
-pip3 install -r requirements.txt
-python3 src/main.py
+Requires [uv](https://docs.astral.sh/uv/) (Python 3.13 is managed automatically via `.python-version`):
+
+```bash
+uv run --locked src/main.py
 ```

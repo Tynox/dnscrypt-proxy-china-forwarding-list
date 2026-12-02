@@ -1,0 +1,17 @@
+[project]
+name = "dnscrypt-proxy-china-forwarding-list"
+version = "0.1.0"
+description = "Forwarding China domain DNS requests to Chinese DNS servers for dnscrypt-proxy and AdGuard Home."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.13"
+dependencies = [
+    "requests>=2.28.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/Tynox/dnscrypt-proxy-china-forwarding-list"
+Repository = "https://github.com/Tynox/dnscrypt-proxy-china-forwarding-list"
+
+[tool.uv]
+package = false

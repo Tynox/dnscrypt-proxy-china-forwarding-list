@@ -1,35 +1,79 @@
 name: Release Automation
 run-name: Run the script automatically, then pack the result and release.
+
 on:
   schedule:
-    - cron: '0 0 1 * *'
+    - cron: "0 0 1 * *"
   workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   update-and-release:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
-      - name: Get current date
-        run: echo "CURRENT_DATE=$(date +'%Y.%m.%d')" >> $GITHUB_ENV
-      - name: Checkout repo
-        uses: actions/checkout@v6
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: master
-      - name: Set up Python 3
-        uses: actions/setup-python@v6
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
-          python-version: "3.13"
+          version: "latest-known"
+          require-checksums: true
+          enable-cache: false
+
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+        run: uv sync --locked
+
       - name: Update lists
-        run: python src/main.py
-      - name: Pack the result
-        run: tar -czvf ${{ env.CURRENT_DATE }}.tar.gz adguard_china_list adguard_china_list_with_apple_service forwarding_china_list forwarding_china_list_ipv6 forwarding_china_list_with_apple_service forwarding_china_list_with_apple_service_ipv6
-      - name: Publish the release
-        uses: ncipollo/release-action@v1
-        with:
-          name: ${{ env.CURRENT_DATE }}
-          artifacts: ${{ env.CURRENT_DATE }}.tar.gz
-          tag: ${{ env.CURRENT_DATE }}
-          body: "${{ env.CURRENT_DATE }}"
+        run: uv run --locked src/main.py
+
+      - name: Set release metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          current_date="$(date -u +'%Y.%m.%d')"
+          {
+            echo "date=${current_date}"
+            echo "archive=${current_date}.tar.gz"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Pack generated lists
+        env:
+          ARCHIVE_NAME: ${{ steps.meta.outputs.archive }}
+        run: |
+          set -euo pipefail
+          tar -czvf "$ARCHIVE_NAME" -- \
+            adguard_china_list \
+            adguard_china_list_with_apple_service \
+            forwarding_china_list \
+            forwarding_china_list_ipv6 \
+            forwarding_china_list_with_apple_service \
+            forwarding_china_list_with_apple_service_ipv6
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ steps.meta.outputs.date }}
+          ARCHIVE_NAME: ${{ steps.meta.outputs.archive }}
+          TARGET_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$ARCHIVE_NAME" --clobber
+          else
+            gh release create "$RELEASE_TAG" "$ARCHIVE_NAME" \
+              --title "$RELEASE_TAG" \
+              --notes "$RELEASE_TAG" \
+              --target "$TARGET_COMMIT"
+          fi
